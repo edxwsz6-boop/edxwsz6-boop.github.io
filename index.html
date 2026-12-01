@@ -45,6 +45,7 @@ nav button.a{color:var(--pr);font-weight:700}
 .tb{width:100%;border-collapse:collapse;font-size:14px}.tb td,.tb th{padding:7px 4px;text-align:right;border-bottom:1px solid var(--bd)}.tb th{color:var(--mu);font-weight:500;font-size:12px}
 .lg{display:flex;align-items:center;gap:6px;font-size:13px;margin:4px 0}.dot{width:10px;height:10px;border-radius:50%;flex:none}
 .bar{height:6px;background:var(--bd);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pr)}
+.editor-box{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin:6px 0 10px;font-size:13px}
 @media (min-width:900px){.wrap{max-width:none;margin-right:210px}nav{top:0;bottom:auto;left:auto;right:0;width:210px;height:100%;flex-direction:column;justify-content:flex-start;border-top:0;border-left:1px solid var(--bd);padding-top:20px}nav button{text-align:right;padding:12px 16px;border-radius:10px;margin:2px 10px;flex:none}nav button.a{background:var(--pr);color:var(--prt)}body{padding-bottom:20px}}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -76,11 +77,33 @@ var ST={clients:[],prices:[
 {g:G3,n:'Any Cerebral/Carotid/UL/LL CT angiography',p:'150'},{g:G3,n:'MRI breast',p:'300'},{g:G3,n:'Any vascular MRA/MRV',p:'90'},{g:G3,n:'CT coronary angiography',p:'300'},
 {g:G4,n:'',p:''}],
 set:{co:'TeleraMed',me:'',days:2,hr:10,theme:'dark',stat:'STAT reporting = 1.3X من السعر العادي لكل فحص (التسليم خلال 30-60 دقيقة)'}};
-var tab='dash',q='',fl='all';
+var tab='dash',q='',fl='all',quickFl='all';
 var STAT=['جديد','تم التواصل','مهتم','تفاوض','عميل حالي','خسرناه'];
 var TYPES=['مستشفى','مركز أشعة','دكتور','عيادة','أخرى'];
 try{var s=localStorage.getItem('crm2');if(s){ST=JSON.parse(s)}else{var o=localStorage.getItem('crm1');if(o){ST.clients=JSON.parse(o).clients||[]}}}catch(e){}
+if(!ST.set)ST.set={};
 if(!ST.set.theme)ST.set.theme='dark';
+
+function getActor(){
+  try{
+    var a=JSON.parse(localStorage.getItem('crm_actor')||'{}');
+    return {
+      name:(a.name||ST.set.me||'محمود خالد').trim(),
+      email:(a.email||'').trim()
+    };
+  }catch(e){return {name:(ST.set.me||'محمود خالد').trim(),email:''}}
+}
+function setActorLocal(name,email){
+  var clean={name:(name||'').trim()||'مستخدم',email:(email||'').trim()};
+  try{localStorage.setItem('crm_actor',JSON.stringify(clean))}catch(e){}
+  if(clean.name)ST.set.me=clean.name;
+  save();
+}
+function fmtActor(act){
+  if(!act||(!act.name&&!act.email))return 'غير محدد';
+  return act.email?(act.name+' ('+act.email+')'):act.name;
+}
+
 var SY=false,DB=null,tm=null,applying=false;
 function save(){ST.ts=Date.now();try{localStorage.setItem('crm2',JSON.stringify(ST))}catch(e){}push()}
 function push(){if(!DB||applying)return;clearTimeout(tm);tm=setTimeout(function(){try{DB.doc('crm/main').set({json:JSON.stringify(ST),ts:ST.ts}).catch(function(){})}catch(e){}},700)}
@@ -100,16 +123,21 @@ function dash(){var C=ST.clients,n=C.length,t=today(),ym=t.slice(0,7);
  var cur=C.filter(function(c){return c.status=='عميل حالي'}),pp=C.filter(function(c){return c.status=='مهتم'||c.status=='تفاوض'}),lost=C.filter(function(c){return c.status=='خسرناه'});
  var sm=function(a){return a.reduce(function(s,c){return s+(parseFloat(c.val)||0)},0)},pc=function(x){return n?Math.round(x/n*100):0};
  var dd=due(),late=dd.filter(function(c){return c.next<t}).length,nm=C.filter(function(c){return (c.first||'').slice(0,7)==ym}).length,msgs=C.reduce(function(s,c){return s+(c.log||[]).length},0);
- var h='<h1>لوحة التحكم</h1><div class="mu" style="margin:-6px 0 12px">أهلاً بيك 👋 دي نظرة سريعة على شغلك</div><div class="kpis">'+kp('🏥','إجمالي المراكز',n,'+'+nm+' الشهر ده','#3b82f6')+kp('🔔','متابعات النهارده',dd.length,'متأخر: '+late,'#f59e0b')+kp('🤝','عملاء حاليين',cur.length,'تحويل '+pc(cur.length)+'%','#22c55e')+kp('💬','مهتم / تفاوض',pp.length,'متوقع $'+num(sm(pp)),'#a855f7')+kp('💵','الإيراد الشهري','$'+num(sm(cur)),'من العملاء الحاليين','#ef9f1a')+'</div>';
+ var actRev=sm(cur),expRev=sm(pp),totPot=actRev+expRev;
+ var h='<h1>لوحة التحكم</h1><div class="mu" style="margin:-6px 0 12px">أهلاً بيك 👋 دي نظرة سريعة على شغلك (المُعدِّل الحالي: '+esc(fmtActor(getActor()))+')</div><div class="kpis">'+kp('🏥','إجمالي المراكز',n,'+'+nm+' الشهر ده','#3b82f6')+kp('🔔','متابعات النهارده',dd.length,'متأخر: '+late,'#f59e0b')+kp('🤝','عملاء حاليين',cur.length,'تحويل '+pc(cur.length)+'%','#22c55e')+kp('💬','مهتم / تفاوض',pp.length,'متوقع $'+num(expRev),'#a855f7')+kp('💵','الإيراد الشهري','$'+num(actRev),'من العملاء الحاليين','#ef9f1a')+'</div>';
+ h+='<div class="card"><b>الفعلي مقابل المتوقع شهريًا</b><div class="row sp mu" style="margin:6px 0"><span>فعلي حالي: $'+num(actRev)+'</span><span>متوقع (مهتم/تفاوض): $'+num(expRev)+'</span><span>الإجمالي المحتمل: $'+num(totPot)+'</span></div><div class="bar"><i style="width:'+(totPot?Math.round(actRev/totPot*100):0)+'%"></i></div></div>';
  var vs=[],ls=[];for(var k=5;k>=0;k--){var d=new Date();d.setDate(1);d.setMonth(d.getMonth()-k);var key=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2);vs.push(C.filter(function(c){return (c.first||'').slice(0,7)<=key}).length);ls.push(d.toLocaleString('ar-EG',{month:'short'}))}
  var st=STAT.map(function(s){return [s,C.filter(function(c){return c.status==s}).length,SC[s]]});
  h+='<div class="g2"><div class="card"><b>نمو عدد المراكز (آخر 6 شهور)</b>'+line(vs,ls)+'</div><div class="card"><b>المراكز حسب الحالة</b><div class="row" style="justify-content:space-around">'+donut(st,n)+'<div>'+st.map(function(x){return '<div class="lg"><span class="dot" style="background:'+x[2]+'"></span>'+x[0]+' <b>'+x[1]+'</b> <span class="mu">('+pc(x[1])+'%)</span></div>'}).join('')+'</div></div></div></div>';
  var sr=SRC.map(function(s){return [s,C.filter(function(c){return (c.src||'أخرى')==s}).length]});
  h+='<div class="g2"><div class="card"><b>العملاء حسب المصدر</b>'+sr.map(function(x){return '<div style="margin:8px 0"><div class="row sp"><span>'+x[0]+'</span><span class="mu">'+x[1]+' · '+pc(x[1])+'%</span></div><div class="bar"><i style="width:'+pc(x[1])+'%"></i></div></div>'}).join('')+'</div>'+
  '<div class="card"><b>أحسن المراكز (إيراد شهري)</b><table class="tb"><tr><th>المركز</th><th>النوع</th><th>الحالة</th><th>$</th></tr>'+C.slice().sort(function(a,b){return (parseFloat(b.val)||0)-(parseFloat(a.val)||0)}).slice(0,5).map(function(c){return '<tr><td>'+esc(c.name)+'</td><td class="mu">'+esc(c.type)+'</td><td><span class="badge">'+esc(c.status)+'</span></td><td>'+num(c.val)+'</td></tr>'}).join('')+'</table></div></div>';
- var ev=[];C.forEach(function(c){(c.log||[]).forEach(function(x){ev.push([x,c])})});ev.sort(function(a,b){return a[0]<b[0]?1:-1});
- h+='<div class="kpis"><div class="kp"><div><div class="mu">متابعات تمت</div><div class="big">'+msgs+'</div></div></div><div class="kp"><div><div class="mu">معدل التحويل</div><div class="big">'+pc(cur.length)+'%</div></div></div><div class="kp"><div><div class="mu">متوسط الإيراد للعميل</div><div class="big">$'+num(cur.length?Math.round(sm(cur)/cur.length):0)+'</div></div></div><div class="kp"><div><div class="mu">مراكز خسرناها</div><div class="big">'+lost.length+'</div></div></div></div>'+
- '<div class="card"><b>آخر المتابعات</b><table class="tb">'+(ev.slice(0,6).map(function(x){return '<tr><td>'+esc(x[1].name)+'</td><td><span class="badge">'+esc(x[1].status)+'</span></td><td class="mu">'+fmt(x[0])+'</td></tr>'}).join('')||'<tr><td class="mu">لسه مفيش متابعات</td></tr>')+'</table></div>';
+ var ev=[];C.forEach(function(c){(c.log||[]).forEach(function(x){
+  if(typeof x==='string'){ev.push([x,c,c.lastBy||getActor(),'متابعة'])}
+  else if(x&&x.at){ev.push([x.at,c,x.by||c.lastBy||getActor(),x.note||'متابعة'])}
+ })});ev.sort(function(a,b){return a[0]<b[0]?1:-1});
+ h+='<div class="kpis"><div class="kp"><div><div class="mu">متابعات تمت</div><div class="big">'+msgs+'</div></div></div><div class="kp"><div><div class="mu">معدل التحويل</div><div class="big">'+pc(cur.length)+'%</div></div></div><div class="kp"><div><div class="mu">متوسط الإيراد للعميل</div><div class="big">$'+num(cur.length?Math.round(actRev/cur.length):0)+'</div></div></div><div class="kp"><div><div class="mu">مراكز خسرناها</div><div class="big">'+lost.length+'</div></div></div></div>'+
+ '<div class="card"><b>آخر المتابعات ومن نفّذها</b><table class="tb"><tr><th>المركز</th><th>الحالة</th><th>المُعدِّل والجيميل</th><th>الوقت</th></tr>'+(ev.slice(0,6).map(function(x){return '<tr><td>'+esc(x[1].name)+'</td><td><span class="badge">'+esc(x[1].status)+'</span></td><td class="mu">'+esc(fmtActor(x[2]))+'</td><td class="mu">'+fmt(x[0])+'</td></tr>'}).join('')||'<tr><td colspan="4" class="mu">لسه مفيش متابعات</td></tr>')+'</table></div>';
  return h}
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&','<':'<','>':'>','"':'"'}[c]})}
 function today(){var d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)}
@@ -123,50 +151,82 @@ function login(){var u=document.getElementById('lu').value.trim().toLowerCase(),
  if(u==U&&p==P){try{localStorage.setItem('crmauth','1')}catch(e){}render()}else{document.getElementById('le').textContent='اسم المستخدم أو كلمة المرور غلط'}}
 function out(){try{localStorage.removeItem('crmauth')}catch(e){}render()}
 function toast(t){var e=document.getElementById('toast');e.textContent='🔔 '+t;e.style.display='block';setTimeout(function(){e.style.display='none'},9000)}
-function head(){var th=[['light','☀️ نهاري'],['dark','🌙 ليلي'],['sky','🩵 سماوي'],['royal','💙 أزرق ملكي']];
- return '<div class="row sp" style="margin-bottom:10px"><div class="row"><img class="logo" src="'+LOGO+'" width="46" height="46" alt=""><div><b>CRM of TeleRaMed</b><div class="mu">'+(SY?'☁️ متزامن على كل الأجهزة':'💾 محفوظ على الجهاز بس')+'</div></div></div><div class="row"><select style="width:auto;margin:0" onchange="theme(this.value)">'+th.map(function(x){return '<option value="'+x[0]+'" '+(ST.set.theme==x[0]?'selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><button class="s" onclick="out()">خروج</button></div></div>'}
+function head(){var th=[['light','☀️ نهاري'],['dark','🌙 ليلي'],['sky','🩵 سماوي'],['royal','💙 أزرق ملكي']],act=getActor();
+ return '<div class="row sp" style="margin-bottom:10px"><div class="row"><img class="logo" src="'+LOGO+'" width="46" height="46" alt=""><div><b>CRM of TeleRaMed</b><div class="mu">'+(SY?'☁️ متزامن على كل الأجهزة':'💾 محفوظ على الجهاز بس')+' · <b>'+esc(act.name)+'</b>'+(act.email?' <span class="mu">('+esc(act.email)+')</span>':'')+'</div></div></div><div class="row"><select style="width:auto;margin:0" onchange="theme(this.value)">'+th.map(function(x){return '<option value="'+x[0]+'" '+(ST.set.theme==x[0]?'selected':'')+'>'+x[1]+'</option>'}).join('')+'</select><button class="s" onclick="out()">خروج</button></div></div>'}
 function renderNav(){var t=[['dash','📊 لوحة التحكم'],['today','🔔 المتابعات'],['clients','👥 العملاء'],['prices','💰 الأسعار']];
  document.getElementById('nav').innerHTML=authed()?t.map(function(x){return '<button class="'+(tab==x[0]?'a':'')+'" onclick="tab=\''+x[0]+'\';render()">'+x[1]+'</button>'}).join(''):''}
 function due(){var t=today();return ST.clients.filter(function(c){return c.next&&c.next<=t&&c.status!='خسرناه'&&c.status!='عميل حالي'}).sort(function(a,b){return a.next<b.next?-1:1})}
-function card(c){var late=c.next&&c.next<today();
+function card(c){var t=today(),late=c.next&&c.next<t,by=c.lastBy?fmtActor(c.lastBy):'—';
  return '<div class="card"><div class="row sp"><b>'+esc(c.name)+'</b><span class="badge">'+esc(c.status)+'</span></div>'+
- '<div class="mu">'+esc(c.type)+' · '+esc(c.phone)+' · '+(c.usd?'$ دولار':'ج.م')+'</div><div class="mu">أول تواصل: '+fmt(c.first)+'</div>'+
+ '<div class="mu">'+esc(c.type)+' · '+esc(c.phone)+' · '+(c.usd?'$ دولار':'ج.م')+(c.val?' · $'+num(c.val)+'/شهر':'')+'</div><div class="mu">أول تواصل: '+fmt(c.first)+'</div>'+
  '<div class="'+(late?'late':'mu')+'">المتابعة الجاية: '+(c.next||'-')+(late?' (متأخر)':'')+'</div>'+
  (c.notes?'<div class="mu">📝 '+esc(c.notes)+'</div>':'')+
+ '<div class="mu" style="margin-top:4px">✏️ آخر تعديل بواسطة: <b>'+esc(by)+'</b>'+(c.lastAt?' · '+fmt(c.lastAt):'')+'</div>'+
  '<div class="row" style="margin-top:8px"><button class="p s" onclick="msg('+c.id+')">✉️ رسالة</button><button class="s" onclick="done('+c.id+')">✅ تم التواصل</button><button class="s" onclick="edit('+c.id+')">تعديل</button></div></div>'}
 function render(){renderNav();var A=document.getElementById('app');
  if(!authed()){A.innerHTML='<div class="login"><img class="logo" src="'+LOGO+'" alt="TeleraMed"><h1>CRM of TeleRaMed</h1><input id="lu" placeholder="اسم المستخدم" autocomplete="username" style="text-align:left" dir="ltr"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password" style="text-align:left" dir="ltr" onkeydown="if(event.key==\'Enter\')login()"><div class="err" id="le"></div><button class="p" style="width:100%" onclick="login()">دخول</button></div>';return}
- var h=head();
+ var h=head(),act=getActor();
  if(tab=='dash'){h+=dash()}else if(tab=='today'){var d=due();h+='<h1>متابعات النهارده</h1>'+(d.length?d.map(card).join(''):'<div class="card ok">مفيش متابعات مطلوبة النهارده 🎉</div>')+'<div class="mu">إجمالي العملاء: '+ST.clients.length+' · الجدد: '+ST.clients.filter(function(c){return c.status=='جديد'}).length+'</div>'}
- else if(tab=='clients'){var l=ST.clients.filter(function(c){return (fl=='all'||c.status==fl)&&(c.name+c.phone).indexOf(q)>=0});
-  h+='<div class="row sp"><h1>العملاء</h1><button class="p" onclick="edit()">+ عميل</button></div><input placeholder="بحث بالاسم أو الرقم" value="'+esc(q)+'" oninput="q=this.value;render()"><select onchange="fl=this.value;render()"><option value="all">كل الحالات</option>'+STAT.map(function(s){return '<option '+(fl==s?'selected':'')+'>'+s+'</option>'}).join('')+'</select>'+'<div class="cl">'+(l.map(card).join('')||'<div class="mu">مفيش عملاء</div>')+'</div>'}
+ else if(tab=='clients'){var t=today(),l=ST.clients.filter(function(c){
+   var okSt=(fl=='all'||c.status==fl);
+   var okQ=(c.name+c.phone+(c.notes||'')).indexOf(q)>=0;
+   var okQk=(quickFl=='all')||(quickFl=='today'&&c.next==t&&c.status!='خسرناه'&&c.status!='عميل حالي')||(quickFl=='late'&&c.next&&c.next<t&&c.status!='خسرناه'&&c.status!='عميل حالي');
+   return okSt&&okQ&&okQk;
+  });
+  h+='<div class="row sp"><h1>العملاء</h1><div class="row"><button class="s" onclick="exportCsv()">📥 تصدير CSV</button><button class="p" onclick="edit()">+ عميل</button></div></div><input placeholder="بحث بالاسم أو الرقم أو الملاحظات" value="'+esc(q)+'" oninput="q=this.value;render()"><div class="row" style="margin-bottom:6px"><select style="flex:1;margin:0" onchange="fl=this.value;render()"><option value="all">كل الحالات</option>'+STAT.map(function(s){return '<option '+(fl==s?'selected':'')+'>'+s+'</option>'}).join('')+'</select><select style="flex:1;margin:0" onchange="quickFl=this.value;render()"><option value="all" '+(quickFl=='all'?'selected':'')+'>كل المواعيد</option><option value="today" '+(quickFl=='today'?'selected':'')+'>متابعة النهارده</option><option value="late" '+(quickFl=='late'?'selected':'')+'>المتأخرين</option></select></div>'+'<div class="cl">'+(l.map(card).join('')||'<div class="mu">مفيش عملاء</div>')+'</div>'}
  else{var gs=[];ST.prices.forEach(function(p){if(gs.indexOf(p.g)<0)gs.push(p.g)});
   h+='<h1>الأسعار والإعدادات</h1><div class="card"><b>قائمة الفحوصات (سعر التقرير)</b><div class="pr mu" style="margin-top:8px"><span style="flex:2">الفحص</span><span style="flex:1;text-align:center">$ دولار</span><span style="flex:1;text-align:center">ج.م جنيه</span><span style="width:46px"></span></div>'+gs.map(function(g){return '<h3>'+esc(g)+'</h3>'+ST.prices.map(function(p,i){return p.g!=g?'':'<div class="pr"><input value="'+esc(p.n)+'" placeholder="اسم الفحص" onchange="ST.prices['+i+'].n=this.value;save()"><input inputmode="decimal" placeholder="$ دولار" value="'+esc(p.p)+'" onchange="ST.prices['+i+'].p=this.value;save()"><input inputmode="decimal" placeholder="جنيه" value="'+esc(p.e||'')+'" onchange="ST.prices['+i+'].e=this.value;save()"><button class="s" onclick="ST.prices.splice('+i+',1);save();render()">✕</button></div>'}).join('')}).join('')+
   '<button class="p s" onclick="ST.prices.push({g:G4,n:\'\',p:\'\'});save();render()">+ فحص جديد</button><label style="display:block;margin-top:10px">ملاحظة الـ STAT (تظهر في الرسائل)</label><textarea rows="2" onchange="ST.set.stat=this.value;save()">'+esc(ST.set.stat)+'</textarea></div>'+
+  '<div class="card"><b>بيانات المُعدِّل (تظهر عند أي تعديل أو متابعة)</b><label>اسم الشخص المُعدِّل</label><input id="actor_n" value="'+esc(act.name)+'" placeholder="مثال: محمود خالد" onchange="setActorLocal(document.getElementById(\'actor_n\').value,document.getElementById(\'actor_e\').value);render()"><label>البريد الإلكتروني (الجيميل)</label><input id="actor_e" type="email" value="'+esc(act.email)+'" placeholder="name@gmail.com" style="text-align:left" dir="ltr" onchange="setActorLocal(document.getElementById(\'actor_n\').value,document.getElementById(\'actor_e\').value);render()"></div>'+
   '<div class="card"><b>إعدادات</b><label>اسم الشركة</label><input value="'+esc(ST.set.co)+'" onchange="ST.set.co=this.value;save()"><label>اسمك (يظهر في الرسالة)</label><input value="'+esc(ST.set.me)+'" onchange="ST.set.me=this.value;save()"><label>المتابعة بعد كام يوم</label><select onchange="ST.set.days=+this.value;save()">'+[2,3].map(function(n){return '<option value="'+n+'" '+(ST.set.days==n?'selected':'')+'>'+n+' أيام</option>'}).join('')+'</select><label>سعر الدولار بالجنيه (يحسب الجنيه تلقائي لو خانته فاضية)</label><input inputmode="decimal" value="'+esc(ST.set.rate||'')+'" onchange="ST.set.rate=this.value;save()"><label>ساعة الإشعار اليومي</label><select onchange="ST.set.hr=+this.value;save()">'+[8,9,10,11,12,13,14,15,16].map(function(n){return '<option value="'+n+'" '+(ST.set.hr==n?'selected':'')+'>'+n+':00</option>'}).join('')+'</select><div class="row"><button class="p s" onclick="notifOn()">🔔 تفعيل الإشعارات</button><button class="s" onclick="testN()">اختبار</button></div><div class="mu" style="margin-top:6px">الإشعار بيوصل طول ما الصفحة مفتوحة أو متثبتة على الشاشة الرئيسية.</div></div>'+
-  '<div class="card"><b>نسخة احتياطية</b><div class="mu">البيانات محفوظة على متصفحك، خد نسخة من وقت لوقت.</div><div class="row" style="margin-top:8px"><button class="s" onclick="bk()">نسخ البيانات</button><button class="s" onclick="rs()">استرجاع</button></div></div>'}
+  '<div class="card"><b>نسخة احتياطية</b><div class="mu">البيانات محفوظة على السحابة والمتصفح، خد نسخة من وقت لوقت.</div><div class="row" style="margin-top:8px"><button class="s" onclick="bk()">نسخ البيانات</button><button class="s" onclick="rs()">استرجاع</button><button class="s" onclick="exportCsv()">تصدير CSV</button></div></div>'}
  A.innerHTML=h}
 function modal(h){var m=document.createElement('div');m.className='modal';m.id='md';m.innerHTML='<div class="sheet">'+h+'</div>';m.onclick=function(e){if(e.target==m)m.remove()};document.body.appendChild(m)}
 function close(){var m=document.getElementById('md');if(m)m.remove()}
-function edit(id){var c=id?find(id):{name:'',phone:'',type:'مركز أشعة',status:'جديد',first:nowL(),notes:''};
- modal('<b>'+(id?'تعديل':'عميل جديد')+'</b><label>الاسم</label><input id="f1" value="'+esc(c.name)+'"><label>رقم الواتساب</label><input id="f2" inputmode="tel" value="'+esc(c.phone)+'"><label>النوع</label><select id="f3">'+TYPES.map(function(t){return '<option '+(c.type==t?'selected':'')+'>'+t+'</option>'}).join('')+'</select><label>الحالة</label><select id="f4">'+STAT.map(function(t){return '<option '+(c.status==t?'selected':'')+'>'+t+'</option>'}).join('')+'</select><label>وقت أول تواصل</label><input id="f5" type="datetime-local" value="'+esc(c.first)+'"><label>المتابعة الجاية</label><input id="f6" type="date" value="'+esc(c.next||'')+'"><label>مصدر العميل</label><select id="f9">'+SRC.map(function(s){return '<option '+((c.src||'أخرى')==s?'selected':'')+'>'+s+'</option>'}).join('')+'</select><label>الإيراد الشهري المتوقع بالدولار $</label><input id="f10" inputmode="decimal" value="'+esc(c.val||'')+'"><label>ملاحظات (حجم الشغل، التخصص، السعر المتفق...)</label><textarea id="f7" rows="3">'+esc(c.notes)+'</textarea><label>العملة اللي تظهر له في الأسعار</label><select id="f8"><option value="egp" '+(c.usd?'':'selected')+'>جنيه مصري</option><option value="usd" '+(c.usd?'selected':'')+'>دولار $</option></select><div class="row" style="margin-top:8px"><button class="p" onclick="sv('+(id||0)+')">حفظ</button><button onclick="close()">إلغاء</button>'+(id?'<button onclick="if(confirm(\'حذف العميل؟\')){ST.clients=ST.clients.filter(function(x){return x.id!='+id+'});save();close();render()}">حذف</button>':'')+'</div>')}
+function edit(id){var c=id?find(id):{name:'',phone:'',type:'مركز أشعة',status:'جديد',first:nowL(),notes:''},act=getActor();
+ modal('<b>'+(id?'تعديل':'عميل جديد')+'</b><div class="editor-box"><div class="mu">سيُسجَّل التعديل باسم وجيميل المُعدِّل:</div><div class="row"><input id="ed_n" style="flex:1;margin:4px 0 0" value="'+esc(act.name)+'" placeholder="اسم المُعدِّل"><input id="ed_e" type="email" style="flex:1;margin:4px 0 0;text-align:left" dir="ltr" value="'+esc(act.email)+'" placeholder="الجيميل (gmail.com)"></div>'+(id&&c.lastBy?'<div class="mu" style="margin-top:6px">آخر تعديل سابق: '+esc(fmtActor(c.lastBy))+(c.lastAt?' · '+fmt(c.lastAt):'')+'</div>':'')+'</div><label>الاسم</label><input id="f1" value="'+esc(c.name)+'"><label>رقم الواتساب</label><input id="f2" inputmode="tel" value="'+esc(c.phone)+'"><label>النوع</label><select id="f3">'+TYPES.map(function(t){return '<option '+(c.type==t?'selected':'')+'>'+t+'</option>'}).join('')+'</select><label>الحالة</label><select id="f4">'+STAT.map(function(t){return '<option '+(c.status==t?'selected':'')+'>'+t+'</option>'}).join('')+'</select><label>وقت أول تواصل</label><input id="f5" type="datetime-local" value="'+esc(c.first)+'"><label>المتابعة الجاية</label><input id="f6" type="date" value="'+esc(c.next||'')+'"><label>مصدر العميل</label><select id="f9">'+SRC.map(function(s){return '<option '+((c.src||'أخرى')==s?'selected':'')+'>'+s+'</option>'}).join('')+'</select><label>الإيراد الشهري المتوقع بالدولار $</label><input id="f10" inputmode="decimal" value="'+esc(c.val||'')+'"><label>ملاحظات (حجم الشغل، التخصص، السعر المتفق...)</label><textarea id="f7" rows="3">'+esc(c.notes)+'</textarea><label>العملة اللي تظهر له في الأسعار</label><select id="f8"><option value="egp" '+(c.usd?'':'selected')+'>جنيه مصري</option><option value="usd" '+(c.usd?'selected':'')+'>دولار $</option></select><div class="row" style="margin-top:8px"><button class="p" onclick="sv('+(id||0)+')">حفظ</button><button onclick="close()">إلغاء</button>'+(id?'<button onclick="if(confirm(\'حذف العميل؟\')){ST.clients=ST.clients.filter(function(x){return x.id!='+id+'});save();close();render()}">حذف</button>':'')+'</div>')}
 function sv(id){var g=function(i){return document.getElementById(i).value};if(!g('f1').trim()){alert('اكتب الاسم');return}
- var o=id?find(id):{id:Date.now(),log:[]};o.name=g('f1').trim();o.phone=g('f2');o.type=g('f3');o.status=g('f4');o.first=g('f5');o.notes=g('f7');o.usd=document.getElementById('f8').value=='usd';o.src=g('f9');o.val=g('f10');o.next=g('f6');
+ var by={name:(g('ed_n')||'').trim()||getActor().name,email:(g('ed_e')||'').trim()};
+ setActorLocal(by.name,by.email);
+ var o=id?find(id):{id:Date.now(),log:[],createdBy:by,createdAt:nowL()};o.name=g('f1').trim();o.phone=g('f2');o.type=g('f3');o.status=g('f4');o.first=g('f5');o.notes=g('f7');o.usd=document.getElementById('f8').value=='usd';o.src=g('f9');o.val=g('f10');o.next=g('f6');o.lastBy=by;o.lastAt=nowL();
  if(!id){if(!o.next)o.next=addDays(ST.set.days);ST.clients.unshift(o)}save();close();render()}
-function done(id){var c=find(id);c.log=c.log||[];c.log.push(nowL());c.next=addDays(ST.set.days);c.nd='';if(c.status=='جديد')c.status='تم التواصل';save();render()}
+function done(id){var c=find(id),act=getActor();
+ modal('<b>تسجيل متابعة لـ '+esc(c.name)+'</b><div class="mu" style="margin:6px 0">المُعدِّل: <b>'+esc(fmtActor(act))+'</b></div><label>ملخص سريع للمتابعة (اختياري)</label><input id="dn_note" placeholder="مثال: تم إرسال الأسعار / بانتظار رد المدير"><label>تأجيل المتابعة الجاية بعد (أيام)</label><input id="dn_days" type="number" min="0" value="'+(ST.set.days||2)+'"><div class="row" style="margin-top:8px"><button class="p" onclick="confirmDone('+id+')">حفظ المتابعة</button><button onclick="close()">إلغاء</button></div>')}
+function confirmDone(id){var c=find(id),act=getActor(),at=nowL(),note=(document.getElementById('dn_note').value||'').trim(),d=parseInt(document.getElementById('dn_days').value,10);
+ if(isNaN(d)||d<0)d=ST.set.days||2;
+ c.log=c.log||[];c.log.push({at:at,by:act,note:note});
+ if(note)c.notes=(c.notes?c.notes+' | ':'')+'['+fmtActor(act)+']: '+note;
+ c.next=addDays(d);c.nd='';c.lastBy=act;c.lastAt=at;
+ if(c.status=='جديد')c.status='تم التواصل';
+ save();close();render()}
 function egp(p){if(p.e)return p.e;var r=parseFloat(ST.set.rate),d=parseFloat(p.p);return r&&d?String(Math.round(d*r)):''}
 function priceTxt(c){var u=c&&c.usd;var t=ST.prices.filter(function(p){return p.n&&(u?p.p:egp(p))}).map(function(p){return '• '+p.n+': '+(u?'$'+p.p:egp(p)+' جنيه')}).join('\n');return t&&ST.set.stat?t+'\n'+ST.set.stat:t}
 function build(c,k){var me=ST.set.me||'',co=ST.set.co||'TeleraMed',pt=priceTxt(c);var hi='أهلاً '+c.name+'،\n';var sg='\nمعاك '+me+' من '+co+'.';
  var T={a:hi+'معاك '+me+' من '+co+'، بنقدم خدمة كتابة تقارير الأشعة عن بعد بجميع أنواعها على إيد استشاريين، بسرعة ودقة.'+(pt?'\n\nأسعارنا:\n'+pt:'')+'\n\nيسعدنا نجرب معاك على حالات تجريبية. تحب نبدأ؟',
  b:hi+'حبيت أتابع مع حضرتك بخصوص رسالتي السابقة عن خدمة تقارير الأشعة عن بعد. ياترى اطلعت عليها؟ وإيه رأيك؟ لو عندك أي استفسار أنا تحت أمرك.'+sg,
  c:hi+'بشكر حضرتك على وقتك. لو فيه أي نقطة في السعر أو مدة التسليم محتاجة توضيح قولي، ونقدر نظبط على حسب حجم شغلكم.'+sg,
- d:hi+'شكراً لتعاملك معانا. حابين نعرف رأيك في التقارير الأخيرة ولو فيه أي ملاحظات نحسنها.'+sg};return T[k]}
+ d:hi+'شكراً لتعاملك معانا. حابين نعرف رأيك في التقارير الأخيرة ولو فيه أي ملاحظات نحسنها.'+sg,
+ e:hi+'جاهزين نبدأ معاكم بفترة تجريبية مجانية أو عرض مخصص لحجم شغلكم الشهري، ونتابع مع فريقكم خطوة بخطوة.'+(pt?'\n\nملخص الأسعار:\n'+pt:'')+sg};return T[k]}
 function msg(id){var c=find(id),n=(c.log||[]).length;var k=c.status=='عميل حالي'?'d':(n==0?'a':(n==1?'b':'c'));
- modal('<b>رسالة لـ '+esc(c.name)+'</b><label>نوع الرسالة</label><select id="mk" onchange="document.getElementById(\'mt\').value=build(find('+id+'),this.value)"><option value="a" '+(k=='a'?'selected':'')+'>أول تواصل + الأسعار</option><option value="b" '+(k=='b'?'selected':'')+'>متابعة (أخدت رأيه؟)</option><option value="c" '+(k=='c'?'selected':'')+'>متابعة تانية</option><option value="d" '+(k=='d'?'selected':'')+'>رأي العميل الحالي</option></select><textarea id="mt" rows="10">'+esc(build(c,k))+'</textarea><div class="row"><button class="p" onclick="wa('+id+')">إرسال واتساب</button><button onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById(\'mt\').value);this.textContent=\'تم النسخ\'">نسخ</button><button onclick="close()">إغلاق</button></div><div class="mu" style="margin-top:8px">بعد الإرسال اضغط (تم التواصل) عشان يتحدد ميعاد المتابعة الجاية.</div>')}
+ modal('<b>رسالة لـ '+esc(c.name)+'</b><label>نوع الرسالة</label><select id="mk" onchange="document.getElementById(\'mt\').value=build(find('+id+'),this.value)"><option value="a" '+(k=='a'?'selected':'')+'>أول تواصل + الأسعار</option><option value="b" '+(k=='b'?'selected':'')+'>متابعة (أخدت رأيه؟)</option><option value="c" '+(k=='c'?'selected':'')+'>متابعة تانية</option><option value="d" '+(k=='d'?'selected':'')+'>رأي العميل الحالي</option><option value="e" '+(k=='e'?'selected':'')+'>عرض تجريبي / مخصص</option></select><textarea id="mt" rows="10">'+esc(build(c,k))+'</textarea><div class="row"><button class="p" onclick="wa('+id+')">إرسال واتساب</button><button onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById(\'mt\').value);this.textContent=\'تم النسخ\'">نسخ</button><button onclick="close()">إغلاق</button></div><div class="mu" style="margin-top:8px">بعد الإرسال اضغط (تم التواصل) عشان يتحدد ميعاد المتابعة الجاية.</div>')}
 function wa(id){var c=find(id);window.open('https://wa.me/'+phone(c.phone)+'?text='+encodeURIComponent(document.getElementById('mt').value),'_blank')}
 function bk(){modal('<b>انسخ النص ده واحفظه</b><textarea rows="8" readonly onclick="this.select()">'+esc(JSON.stringify(ST))+'</textarea><button onclick="close()">إغلاق</button>')}
-function rs(){modal('<b>الصق النسخة الاحتياطية</b><textarea id="rt" rows="8"></textarea><button class="p" onclick="try{ST=JSON.parse(document.getElementById(\'rt\').value);save();theme(ST.set.theme);close();render()}catch(e){alert(\'النص غير صحيح\')}">استرجاع</button>')}
-function notifOn(){if(!window.Notification){alert('المتصفح ده مش بيدعم الإشعارات');return}Notification.requestPermission().then(function(r){toast(r=='granted'?'تم تفعيل الإشعارات':'الإشعارات مرفوضة. افتح البرنامج في تبويب مستقل في المتصفح (مش جوه كلود) واضغط على القفل جنب العنوان واسمح بالإشعارات')})}
+function rs(){try{localStorage.setItem('crm_pre_restore',JSON.stringify(ST))}catch(e){}
+ modal('<b>الصق النسخة الاحتياطية</b><div class="mu" style="margin:4px 0">تم حفظ نسخة أمان تلقائية قبل الاسترجاع على جهازك.</div><textarea id="rt" rows="8"></textarea><button class="p" onclick="try{ST=JSON.parse(document.getElementById(\'rt\').value);save();theme(ST.set.theme);close();render()}catch(e){alert(\'النص غير صحيح\')}">استرجاع</button>')}
+function exportCsv(){
+ var cols=['الاسم','الرقم','النوع','الحالة','المصدر','الإيراد الشهري $','أول تواصل','المتابعة الجاية','آخر مُعدِّل','جيميل المُعدِّل','آخر تعديل','الملاحظات'];
+ var csvCell=function(v){var s=String(v==null?'':v).replace(/"/g,'""');return '"'+s+'"'};
+ var rows=[cols.map(csvCell).join(',')];
+ ST.clients.forEach(function(c){
+  var b=c.lastBy||{};
+  rows.push([c.name,c.phone,c.type,c.status,c.src||'أخرى',c.val||0,c.first||'',c.next||'',b.name||'',b.email||'',c.lastAt||'',c.notes||''].map(csvCell).join(','));
+ });
+ var blob=new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv;charset=utf-8;'});
+ var url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='teleramed-crm-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ toast('تم تصدير ملف CSV بنجاح');
+}
+function notifOn(){if(!window.Notification){alert('المتصفح ده مش بيدعم الإشعارات');return}Notification.requestPermission().then(function(r){toast(r=='granted'?'تم تفعيل الإشعارات':'الإشعارات مرفوضة. افتح البرنامج في تبويب مستقل في المتصفح واسمح بالإشعارات')})}
 function testN(){try{if(window.Notification&&Notification.permission=='granted')new Notification('CRM of TeleRaMed',{body:'ده إشعار تجريبي'});else toast('فعّل الإشعارات الأول')}catch(e){toast('الإشعارات مش متاحة هنا')}}
 function chk(){if(!authed())return;var h=new Date().getHours();if(h<(ST.set.hr||10))return;var t=today();var d=due().filter(function(c){return c.nd!=t});if(!d.length)return;
  d.forEach(function(c){c.nd=t});save();var txt='تواصل مع: '+d.map(function(c){return c.name}).join('، ');
